@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>O2C Flow – Order to Cash Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', 'Segoe UI', sans-serif;
+      background: #F4F5F7;
+      color: #1A1A2E;
+      min-height: 100vh;
+    }
+    button { cursor: pointer; font-family: inherit; }
+    input, select { font-family: inherit; }
+
+    /* ── Layout ────────────────────────────────────────────── */
+    #sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; width: 230px;
+      background: #1A1A2E;
+      display: flex; flex-direction: column;
+      z-index: 100;
+      box-shadow: 4px 0 20px rgba(0,0,0,.18);
+    }
+    #main {
+      margin-left: 230px;
+      padding: 28px 32px;
+      max-width: 1120px;
+    }
+
+    /* ── Sidebar ───────────────────────────────────────────── */
+    .sidebar-logo {
+      padding: 24px 20px 16px;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+    }
+    .sidebar-logo h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      color: #fff;
+      line-height: 1.2;
+    }
+    .sidebar-logo h1 span { color: #818CF8; }
+    .sidebar-logo p { font-size: 10px; color: rgba(255,255,255,.35); margin-top: 3px; letter-spacing: 1.5px; }
+    nav { flex: 1; padding: 12px 10px; }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px;
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: none; border-left: 3px solid transparent;
+      background: transparent; color: rgba(255,255,255,.55);
+      font-weight: 500; font-size: 13px; text-align: left;
+      transition: all .15s; margin-bottom: 3px;
+    }
+    .nav-btn:hover { color: rgba(255,255,255,.85); background: rgba(255,255,255,.06); }
+    .nav-btn.active {
+      background: rgba(129,140,248,.18);
+      color: #818CF8;
+      font-weight: 700;
+      border-left-color: #818CF8;
+    }
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid rgba(255,255,255,.07);
+      font-size: 11px; color: rgba(255,255,255,.25); line-height: 1.8;
+    }
+    .sidebar-footer strong { color: rgba(255,255,255,.4); letter-spacing: .8px; display: block; margin-bottom: 2px; }
+
+    /* ── Page header ───────────────────────────────────────── */
+    .page-title { font-family: 'Playfair Display', serif; font-size: 26px; color: #1A1A2E; }
+    .page-sub   { font-size: 13px; color: #888; margin-top: 3px; margin-bottom: 24px; }
+
+    /* ── Card ──────────────────────────────────────────────── */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.07);
+      margin-bottom: 24px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid #F0F0F0;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .card-header h3 { font-size: 15px; font-weight: 700; color: #1A1A2E; }
+    .card-body { padding: 20px 24px; }
+
+    /* ── Stat grid ─────────────────────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 16px; margin-bottom: 28px;
+    }
+    .stat-card {
+      background: #fff; border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.07);
+    }
+    .stat-icon { font-size: 26px; }
+    .stat-val  { font-size: 34px; font-weight: 800; line-height: 1.1; margin: 4px 0 2px; }
+    .stat-lbl  { font-size: 12px; color: #888; }
+
+    /* ── Pipeline bar ──────────────────────────────────────── */
+    .pipeline { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pipeline-step {
+      flex: 1; min-width: 110px; text-align: center;
+      border-radius: 10px; padding: 14px 10px; color: #fff; position: relative;
+    }
+    .pipeline-step .p-count { font-size: 26px; font-weight: 800; }
+    .pipeline-step .p-lbl   { font-size: 11px; opacity: .85; margin-top: 3px; }
+    .pipeline-arrow { font-size: 18px; color: #ccc; align-self: center; }
+
+    /* ── Buttons ───────────────────────────────────────────── */
+    .btn {
+      border: none; border-radius: 8px;
+      padding: 9px 18px; font-weight: 600; font-size: 13px;
+      transition: opacity .15s;
+    }
+    .btn:hover { opacity: .82; }
+    .btn-primary { background: #4F46E5; color: #fff; }
+    .btn-success { background: #10B981; color: #fff; }
+    .btn-orange  { background: #F59E0B; color: #fff; }
+    .btn-danger  { background: #EF4444; color: #fff; }
+    .btn-ghost   { background: transparent; color: #4F46E5; border: 1.5px solid #4F46E5; }
+    .btn-sm      { padding: 4px 11px; font-size: 11px; }
+
+    /* ── Form ──────────────────────────────────────────────── */
+    .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr;  gap: 0 20px; }
+    .form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 20px; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block; font-size: 11px; font-weight: 600;
+      color: #666; margin-bottom: 5px;
+      text-transform: uppercase; letter-spacing: .5px;
+    }
+    .field input, .field select {
+      width: 100%; padding: 9px 12px;
+      border-radius: 8px; border: 1.5px solid #E0E0E0;
+      font-size: 14px; background: #FAFAFA;
+      outline: none; transition: border .15s;
+    }
+    .field input:focus, .field select:focus { border-color: #818CF8; background: #fff; }
+    .form-actions { display: flex; gap: 10px; margin-top: 4px; }
+    .total-box {
+      background: #F0F4FF; border-radius: 8px; padding: 12px 16px;
+      margin-bottom: 14px; font-size: 14px;
+    }
+
+    /* ── Table ─────────────────────────────────────────────── */
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #F8F8FF; }
+    th {
+      padding: 10px 14px; text-align: left; color: #555;
+      font-weight: 700; font-size: 11px; text-transform: uppercase;
+      letter-spacing: .5px; white-space: nowrap;
+    }
+    tbody tr { border-top: 1px solid #F0F0F0; }
+    tbody tr:hover { background: #FAFBFF; }
+    td { padding: 10px 14px; vertical-align: middle; }
+    .empty-msg { text-align: center; padding: 30px 0; color: #aaa; font-size: 14px; }
+
+    /* ── Badge ─────────────────────────────────────────────── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: 20px; padding: 3px 10px;
+      font-size: 11px; font-weight: 700; letter-spacing: .4px;
+    }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .badge-pending  { background: #FFF3CD; color: #856404; }
+    .badge-pending  .badge-dot { background: #FFC107; }
+    .badge-shipped  { background: #D1ECF1; color: #0C5460; }
+    .badge-shipped  .badge-dot { background: #17A2B8; }
+    .badge-invoiced { background: #D4EDDA; color: #155724; }
+    .badge-invoiced .badge-dot { background: #28A745; }
+    .badge-paid     { background: #C3E6CB; color: #155724; }
+    .badge-paid     .badge-dot { background: #20C997; }
+    .badge-unpaid   { background: #FFF3CD; color: #856404; }
+    .badge-unpaid   .badge-dot { background: #FFC107; }
+
+    /* ── Search bar ────────────────────────────────────────── */
+    .search-input {
+      padding: 7px 12px; border-radius: 8px;
+      border: 1.5px solid #E0E0E0; font-size: 13px; width: 210px;
+      outline: none;
+    }
+    .search-input:focus { border-color: #818CF8; }
+
+    /* ── Revenue banner ────────────────────────────────────── */
+    .revenue-banner {
+      background: linear-gradient(135deg, #10B981, #059669);
+      border-radius: 12px; padding: 22px 26px;
+      color: #fff; margin-bottom: 24px;
+    }
+    .revenue-banner .lbl { font-size: 11px; opacity: .75; text-transform: uppercase; letter-spacing: 1.2px; }
+    .revenue-banner .val { font-size: 40px; font-weight: 800; line-height: 1.1; }
+    .revenue-banner .sub { font-size: 13px; opacity: .7; margin-top: 2px; }
+
+    /* ── Modal ─────────────────────────────────────────────── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.55); z-index: 1000;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px;
+      padding: 32px; width: 480px; max-width: 92vw;
+      box-shadow: 0 24px 64px rgba(0,0,0,.22);
+    }
+
+    /* ── Invoice modal internals ───────────────────────────── */
+    .inv-header { border-bottom: 2px solid #4F46E5; padding-bottom: 12px; margin-bottom: 20px; }
+    .inv-header .co-tag { font-size: 10px; color: #888; letter-spacing: 2px; text-transform: uppercase; }
+    .inv-header h2 { font-family: 'Playfair Display', serif; font-size: 22px; color: #1A1A2E; }
+    .inv-header .gst { font-size: 11px; color: #888; margin-top: 2px; }
+    .inv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; margin-bottom: 18px; }
+    .inv-meta span { color: #888; }
+    .inv-bill { background: #F8F8FF; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+    .inv-bill .lbl { font-weight: 700; font-size: 11px; color: #555; text-transform: uppercase; margin-bottom: 4px; }
+    .inv-table th { background: #1A1A2E; color: #fff; }
+    .inv-total { background: #F0F4FF; }
+    .inv-total td { font-weight: 800; font-size: 16px; }
+    .inv-total .amt { color: #4F46E5; }
+    .page-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+
+    /* ── Responsive tweak ──────────────────────────────────── */
+    @media (max-width: 640px) {
+      #sidebar { width: 0; overflow: hidden; }
+      #main { margin-left: 0; padding: 16px; }
+      .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════
+     SIDEBAR
+══════════════════════════════════════════════════════════ -->
+<aside id="sidebar">
+  <div class="sidebar-logo">
+    <h1>O2C<span>Flow</span></h1>
+    <p>SAP-STYLE SIMULATION</p>
+  </div>
+
+  <nav>
+    <button class="nav-btn active" onclick="navigate('dashboard')">📊 &nbsp;Dashboard</button>
+    <button class="nav-btn"        onclick="navigate('customers')">👥 &nbsp;Customers</button>
+    <button class="nav-btn"        onclick="navigate('products')">📦 &nbsp;Products</button>
+    <button class="nav-btn"        onclick="navigate('orders')">📝 &nbsp;Sales Orders</button>
+    <button class="nav-btn"        onclick="navigate('invoices')">📤 &nbsp;Invoices</button>
+    <button class="nav-btn"        onclick="navigate('payments')">💰 &nbsp;Payments</button>
+  </nav>
+
+  <div class="sidebar-footer">
+    <strong>O2C CYCLE</strong>
+    <span style="color:#818CF8">Customer</span> →
+    <span style="color:#60A5FA">Order</span> →
+    <span style="color:#34D399">Delivery</span> →
+    <span style="color:#FBBF24">Invoice</span> →
+    <span style="color:#F87171">Payment</span>
+  </div>
+</aside>
+
+<!-- ══════════════════════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════════════════════ -->
+<main id="main">
+
+  <!-- ── DASHBOARD ─────────────────────────────────────────── -->
+  <section id="page-dashboard">
+    <h2 class="page-title">Dashboard</h2>
+    <p class="page-sub">Order-to-Cash Pipeline Overview</p>
+
+    <div class="stat-grid" id="stat-grid"></div>
+
+    <div class="card">
+      <div class="card-header"><h3>O2C Pipeline Progress</h3></div>
+      <div class="card-body">
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>Recent Orders</h3></div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="dash-orders-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CUSTOMERS ─────────────────────────────────────────── -->
+  <section id="page-customers" style="display:none">
+    <div class="page-header-row">
+      <div><h2 class="page-title">Customers</h2></div>
+      <button class="btn btn-primary" onclick="toggleForm('cust-form')">+ Add Customer</button>
+    </div>
+
+    <div class="card" id="cust-form" style="display:none">
+      <div class="card-header"><h3>New Customer</h3></div>
+      <div class="card-body">
+        <div class="form-grid-2">
+          <div class="field"><label>Full Name *</label><input id="c-name" placeholder="e.g. Aarav Shah" /></div>
+          <div class="field"><label>Email *</label><input id="c-email" type="email" placeholder="aarav@mail.com" /></div>
+          <div class="field"><label>Phone</label><input id="c-phone" placeholder="9876543210" /></div>
+          <div class="field"><label>Address</label><input id="c-addr" placeholder="Street, City" /></div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="addCustomer()">Save Customer</button>
+          <button class="btn btn-ghost"   onclick="toggleForm('cust-form')">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 id="cust-count">All Customers</h3>
+        <input class="search-input" placeholder="🔍 Search…" oninput="renderCustomers(this.value)" />
+      </div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="cust-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── PRODUCTS ──────────────────────────────────────────── -->
+  <section id="page-products" style="display:none">
+    <div class="page-header-row">
+      <div><h2 class="page-title">Products / Materials</h2></div>
+      <button class="btn btn-primary" onclick="toggleForm('prod-form')">+ Add Product</button>
+    </div>
+
+    <div class="card" id="prod-form" style="display:none">
+      <div class="card-header"><h3>New Product</h3></div>
+      <div class="card-body">
+        <div class="form-grid-3">
+          <div class="field"><label>Product Name *</label><input id="p-name" placeholder="e.g. Office Chair" /></div>
+          <div class="field"><label>Price (₹) *</label><input id="p-price" type="number" placeholder="4500" min="0" /></div>
+          <div class="field"><label>Stock Qty</label><input id="p-stock" type="number" placeholder="20" min="0" /></div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="addProduct()">Save Product</button>
+          <button class="btn btn-ghost"   onclick="toggleForm('prod-form')">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3 id="prod-count">Product Catalog</h3></div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="prod-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── ORDERS ────────────────────────────────────────────── -->
+  <section id="page-orders" style="display:none">
+    <div class="page-header-row">
+      <div><h2 class="page-title">Sales Orders</h2></div>
+      <button class="btn btn-primary" onclick="toggleForm('order-form')">+ Create Order</button>
+    </div>
+
+    <div class="card" id="order-form" style="display:none">
+      <div class="card-header"><h3>New Sales Order</h3></div>
+      <div class="card-body">
+        <div class="form-grid-3">
+          <div class="field"><label>Customer *</label>
+            <select id="o-cust"><option value="">-- Select Customer --</option></select>
+          </div>
+          <div class="field"><label>Product *</label>
+            <select id="o-prod" onchange="updateOrderTotal()"><option value="">-- Select Product --</option></select>
+          </div>
+          <div class="field"><label>Quantity *</label>
+            <input id="o-qty" type="number" value="1" min="1" oninput="updateOrderTotal()" />
+          </div>
+        </div>
+        <div class="total-box" id="order-total-box" style="display:none"></div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="createOrder()">Place Order</button>
+          <button class="btn btn-ghost"   onclick="toggleForm('order-form')">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 id="order-count">All Orders</h3>
+        <input class="search-input" placeholder="🔍 Search…" oninput="renderOrders(this.value)" />
+      </div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="order-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── INVOICES ───────────────────────────────────────────── -->
+  <section id="page-invoices" style="display:none">
+    <h2 class="page-title">Invoices &amp; Billing</h2>
+    <p class="page-sub">Generate and manage billing documents</p>
+
+    <div class="card">
+      <div class="card-header"><h3 id="inv-count">All Invoices</h3></div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="inv-table"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── PAYMENTS ──────────────────────────────────────────── -->
+  <section id="page-payments" style="display:none">
+    <h2 class="page-title">Payments Received</h2>
+    <p class="page-sub">Full payment ledger</p>
+    <div id="revenue-banner"></div>
+
+    <div class="card">
+      <div class="card-header"><h3 id="pay-count">Payment Ledger</h3></div>
+      <div class="card-body">
+        <div class="tbl-wrap" id="pay-table"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ══════════════════════════════════════════════════════════
+     INVOICE MODAL
+══════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="inv-modal">
+  <div class="modal">
+    <div class="inv-header">
+      <div class="co-tag">Tax Invoice</div>
+      <h2>O2C Systems Pvt. Ltd.</h2>
+      <div class="gst">GSTIN: 27AABCU9603R1ZM</div>
+    </div>
+    <div class="inv-meta" id="modal-meta"></div>
+    <div class="inv-bill" id="modal-bill"></div>
+    <div class="tbl-wrap" style="margin-bottom:16px" id="modal-items"></div>
+    <div class="form-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════════ -->
+<script>
+// ── API base URL  ──────────────────────────────────────────
+// If you open index.html directly (file://) it won't work —
+// you must run `node backend/server.js` and visit localhost:3000
+const API = "";   // empty = same origin as server
+
+// ── Helpers ────────────────────────────────────────────────
+const fmt = n => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+
+function badge(status) {
+  const cls = status.toLowerCase().replace(" ", "-");
+  return `<span class="badge badge-${cls}"><span class="badge-dot"></span>${status}</span>`;
+}
+
+function emptyRow(msg) {
+  return `<p class="empty-msg">${msg}</p>`;
+}
+
+// ── Navigation ─────────────────────────────────────────────
+const pages = ["dashboard","customers","products","orders","invoices","payments"];
+let currentPage = "dashboard";
+
+function navigate(page) {
+  pages.forEach(p => {
+    document.getElementById("page-" + p).style.display = p === page ? "" : "none";
+  });
+  document.querySelectorAll(".nav-btn").forEach((btn, i) => {
+    btn.classList.toggle("active", pages[i] === page);
+  });
+  currentPage = page;
+
+  // Refresh data on navigation
+  if (page === "dashboard") loadDashboard();
+  if (page === "customers") renderCustomers();
+  if (page === "products")  renderProducts();
+  if (page === "orders")    { populateOrderForm(); renderOrders(); }
+  if (page === "invoices")  renderInvoices();
+  if (page === "payments")  renderPayments();
+}
+
+// ── Toggle add-forms ────────────────────────────────────────
+function toggleForm(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === "none" ? "" : "none";
+  if (id === "order-form" && el.style.display !== "none") populateOrderForm();
+}
+
+// ══════════════════════════════════════════════════════════
+//  CUSTOMERS
+// ══════════════════════════════════════════════════════════
+async function addCustomer() {
+  const body = {
+    name:    document.getElementById("c-name").value.trim(),
+    email:   document.getElementById("c-email").value.trim(),
+    phone:   document.getElementById("c-phone").value.trim(),
+    address: document.getElementById("c-addr").value.trim(),
+  };
+  if (!body.name || !body.email) return alert("Name and Email are required.");
+
+  const res = await fetch(API + "/api/customers", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+
+  // Clear form
+  ["c-name","c-email","c-phone","c-addr"].forEach(id => document.getElementById(id).value = "");
+  toggleForm("cust-form");
+  renderCustomers();
+}
+
+async function deleteCustomer(id) {
+  if (!confirm("Delete this customer?")) return;
+  await fetch(API + "/api/customers/" + id, { method: "DELETE" });
+  renderCustomers();
+}
+
+async function renderCustomers(search = "") {
+  const res  = await fetch(API + "/api/customers");
+  let data   = await res.json();
+  if (search) data = data.filter(c =>
+    c.name.toLowerCase().includes(search.toLowerCase()) ||
+    c.email.toLowerCase().includes(search.toLowerCase())
+  );
+  document.getElementById("cust-count").textContent = `All Customers (${data.length})`;
+
+  if (!data.length) {
+    document.getElementById("cust-table").innerHTML = emptyRow("No customers yet. Add your first customer!");
+    return;
+  }
+  document.getElementById("cust-table").innerHTML = `
+    <table>
+      <thead><tr>
+        <th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th></th>
+      </tr></thead>
+      <tbody>
+        ${data.map(c => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${c.id}</code></td>
+            <td><strong>${c.name}</strong></td>
+            <td>${c.email}</td>
+            <td>${c.phone || "—"}</td>
+            <td>${c.address || "—"}</td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteCustomer('${c.id}')">Delete</button></td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  PRODUCTS
+// ══════════════════════════════════════════════════════════
+async function addProduct() {
+  const body = {
+    name:  document.getElementById("p-name").value.trim(),
+    price: document.getElementById("p-price").value,
+    stock: document.getElementById("p-stock").value,
+  };
+  if (!body.name || !body.price) return alert("Name and Price are required.");
+
+  const res = await fetch(API + "/api/products", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+
+  ["p-name","p-price","p-stock"].forEach(id => document.getElementById(id).value = "");
+  toggleForm("prod-form");
+  renderProducts();
+}
+
+async function deleteProduct(id) {
+  if (!confirm("Delete this product?")) return;
+  await fetch(API + "/api/products/" + id, { method: "DELETE" });
+  renderProducts();
+}
+
+async function renderProducts() {
+  const res  = await fetch(API + "/api/products");
+  const data = await res.json();
+  document.getElementById("prod-count").textContent = `Product Catalog (${data.length})`;
+
+  if (!data.length) {
+    document.getElementById("prod-table").innerHTML = emptyRow("No products yet.");
+    return;
+  }
+  document.getElementById("prod-table").innerHTML = `
+    <table>
+      <thead><tr><th>SKU</th><th>Name</th><th>Unit Price</th><th>Stock</th><th></th></tr></thead>
+      <tbody>
+        ${data.map(p => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${p.id}</code></td>
+            <td><strong>${p.name}</strong></td>
+            <td>${fmt(p.price)}</td>
+            <td><strong style="color:${p.stock < 5 ? '#EF4444' : '#10B981'}">${p.stock}</strong></td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">Delete</button></td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  ORDERS
+// ══════════════════════════════════════════════════════════
+let _products = [], _customers = [];
+
+async function populateOrderForm() {
+  const [cRes, pRes] = await Promise.all([
+    fetch(API + "/api/customers"), fetch(API + "/api/products")
+  ]);
+  _customers = await cRes.json();
+  _products  = await pRes.json();
+
+  const cs = document.getElementById("o-cust");
+  const ps = document.getElementById("o-prod");
+  cs.innerHTML = '<option value="">-- Select Customer --</option>' +
+    _customers.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+  ps.innerHTML = '<option value="">-- Select Product --</option>' +
+    _products.map(p => `<option value="${p.id}">${p.name} — ${fmt(p.price)} (Stock: ${p.stock})</option>`).join("");
+}
+
+function updateOrderTotal() {
+  const pid = document.getElementById("o-prod").value;
+  const qty = parseInt(document.getElementById("o-qty").value) || 0;
+  const prod = _products.find(p => p.id === pid);
+  const box  = document.getElementById("order-total-box");
+  if (prod && qty > 0) {
+    box.style.display = "";
+    box.innerHTML = `<strong>Order Total: ${fmt(prod.price * qty)}</strong>
+      <span style="margin-left:12px;color:#888">(${qty} × ${fmt(prod.price)})</span>`;
+  } else {
+    box.style.display = "none";
+  }
+}
+
+async function createOrder() {
+  const body = {
+    customerId: document.getElementById("o-cust").value,
+    productId:  document.getElementById("o-prod").value,
+    qty:        parseInt(document.getElementById("o-qty").value),
+  };
+  if (!body.customerId || !body.productId || !body.qty) return alert("Please fill all fields.");
+
+  const res  = await fetch(API + "/api/orders", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+
+  toggleForm("order-form");
+  renderOrders();
+}
+
+async function shipOrder(id) {
+  const res  = await fetch(API + "/api/orders/" + id + "/ship", { method: "PUT" });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+  renderOrders();
+}
+
+async function generateInvoice(orderId) {
+  const res  = await fetch(API + "/api/invoices/" + orderId, { method: "POST" });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+  renderOrders();
+  alert("✅ Invoice generated: " + data.id);
+}
+
+async function renderOrders(search = "") {
+  const res  = await fetch(API + "/api/orders");
+  let data   = await res.json();
+  if (search) data = data.filter(o =>
+    o.id.toLowerCase().includes(search.toLowerCase()) ||
+    o.customerName.toLowerCase().includes(search.toLowerCase())
+  );
+  document.getElementById("order-count").textContent = `All Orders (${data.length})`;
+
+  if (!data.length) {
+    document.getElementById("order-table").innerHTML = emptyRow("No orders yet. Create your first sales order!");
+    return;
+  }
+  document.getElementById("order-table").innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Order ID</th><th>Customer</th><th>Product</th>
+        <th>Qty</th><th>Total</th><th>Status</th><th>Date</th><th>Actions</th>
+      </tr></thead>
+      <tbody>
+        ${data.map(o => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${o.id}</code></td>
+            <td>${o.customerName}</td>
+            <td>${o.productName}</td>
+            <td>${o.qty}</td>
+            <td><strong>${fmt(o.total)}</strong></td>
+            <td>${badge(o.status)}</td>
+            <td>${o.createdAt}</td>
+            <td>
+              ${o.status === "Pending"  ? `<button class="btn btn-orange btn-sm" onclick="shipOrder('${o.id}')">🚚 Ship</button>` : ""}
+              ${o.status === "Shipped"  ? `<button class="btn btn-success btn-sm" onclick="generateInvoice('${o.id}')">📤 Invoice</button>` : ""}
+              ${["Invoiced","Paid"].includes(o.status) ? `<span style="font-size:11px;color:#888">✓ Done</span>` : ""}
+            </td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  INVOICES
+// ══════════════════════════════════════════════════════════
+let _currentInv = null;
+
+async function payInvoice(invId) {
+  const res  = await fetch(API + "/api/payments/" + invId, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ method: "Bank Transfer" })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Error");
+  closeModal();
+  renderInvoices();
+}
+
+function openInvoiceModal(inv) {
+  _currentInv = inv;
+  document.getElementById("modal-meta").innerHTML = `
+    <div><span>Invoice #: </span><strong>${inv.id}</strong></div>
+    <div><span>Date: </span>${inv.createdAt}</div>
+    <div><span>Order #: </span>${inv.orderId}</div>
+    <div><span>Status: </span>${badge(inv.status === "Paid" ? "Paid" : "Pending")}</div>`;
+
+  document.getElementById("modal-bill").innerHTML = `
+    <div class="lbl">Bill To</div>
+    <div style="font-weight:600;font-size:14px">${inv.customerName}</div>`;
+
+  document.getElementById("modal-items").innerHTML = `
+    <table class="inv-table">
+      <thead><tr><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>${inv.productName}</td>
+          <td style="text-align:right">${inv.qty}</td>
+          <td style="text-align:right">${fmt(inv.unitPrice)}</td>
+          <td style="text-align:right">${fmt(inv.total)}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr class="inv-total">
+          <td colspan="3" style="text-align:right;padding:10px 12px;font-weight:700">Total</td>
+          <td class="amt" style="text-align:right;padding:10px 12px">${fmt(inv.total)}</td>
+        </tr>
+      </tfoot>
+    </table>`;
+
+  document.getElementById("modal-actions").innerHTML = `
+    ${inv.status !== "Paid" ? `<button class="btn btn-success" onclick="payInvoice('${inv.id}')">💳 Mark as Paid</button>` : ""}
+    <button class="btn btn-ghost" onclick="closeModal()">Close</button>`;
+
+  document.getElementById("inv-modal").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("inv-modal").classList.remove("open");
+}
+
+async function renderInvoices() {
+  const res  = await fetch(API + "/api/invoices");
+  const data = await res.json();
+  document.getElementById("inv-count").textContent = `All Invoices (${data.length})`;
+
+  if (!data.length) {
+    document.getElementById("inv-table").innerHTML = emptyRow("No invoices yet. Ship an order first, then click Invoice.");
+    return;
+  }
+  document.getElementById("inv-table").innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Invoice #</th><th>Order #</th><th>Customer</th>
+        <th>Item</th><th>Amount</th><th>Status</th><th>Date</th><th>Actions</th>
+      </tr></thead>
+      <tbody>
+        ${data.map(i => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${i.id}</code></td>
+            <td><code style="font-size:11px;color:#60A5FA">${i.orderId}</code></td>
+            <td>${i.customerName}</td>
+            <td>${i.productName}</td>
+            <td><strong>${fmt(i.total)}</strong></td>
+            <td>${badge(i.status === "Paid" ? "Paid" : "Pending")}</td>
+            <td>${i.createdAt}</td>
+            <td style="display:flex;gap:6px">
+              <button class="btn btn-ghost btn-sm" onclick='openInvoiceModal(${JSON.stringify(i)})'>View</button>
+              ${i.status !== "Paid" ? `<button class="btn btn-success btn-sm" onclick="payInvoice('${i.id}')">💳 Pay</button>` : ""}
+            </td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  PAYMENTS
+// ══════════════════════════════════════════════════════════
+async function renderPayments() {
+  const res  = await fetch(API + "/api/payments");
+  const data = await res.json();
+  document.getElementById("pay-count").textContent = `Payment Ledger (${data.length})`;
+
+  const total = data.reduce((s, p) => s + p.amount, 0);
+  const banner = document.getElementById("revenue-banner");
+  if (data.length) {
+    banner.innerHTML = `
+      <div class="revenue-banner">
+        <div class="lbl">Total Revenue Collected</div>
+        <div class="val">${fmt(total)}</div>
+        <div class="sub">${data.length} payment${data.length !== 1 ? "s" : ""} received</div>
+      </div>`;
+  } else {
+    banner.innerHTML = "";
+  }
+
+  if (!data.length) {
+    document.getElementById("pay-table").innerHTML = emptyRow("No payments yet. Mark an invoice as paid.");
+    return;
+  }
+  document.getElementById("pay-table").innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Payment ID</th><th>Invoice #</th><th>Customer</th>
+        <th>Amount</th><th>Method</th><th>Paid On</th><th>Status</th>
+      </tr></thead>
+      <tbody>
+        ${data.map(p => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${p.id}</code></td>
+            <td><code style="font-size:11px;color:#FBBF24">${p.invoiceId}</code></td>
+            <td>${p.customerName}</td>
+            <td><strong style="color:#10B981">${fmt(p.amount)}</strong></td>
+            <td>${p.method}</td>
+            <td>${p.paidAt}</td>
+            <td>${badge("Paid")}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  DASHBOARD
+// ══════════════════════════════════════════════════════════
+async function loadDashboard() {
+  const [cRes, pRes, oRes, iRes, payRes] = await Promise.all([
+    fetch(API + "/api/customers"),
+    fetch(API + "/api/products"),
+    fetch(API + "/api/orders"),
+    fetch(API + "/api/invoices"),
+    fetch(API + "/api/payments"),
+  ]);
+  const customers = await cRes.json();
+  const products  = await pRes.json();
+  const orders    = await oRes.json();
+  const invoices  = await iRes.json();
+  const payments  = await payRes.json();
+
+  // Stat cards
+  const stats = [
+    { icon: "👥", val: customers.length, lbl: "Customers",     color: "#6366F1" },
+    { icon: "📦", val: products.length,  lbl: "Products",      color: "#F59E0B" },
+    { icon: "📝", val: orders.length,    lbl: "Orders",        color: "#3B82F6" },
+    { icon: "💰", val: payments.length,  lbl: "Paid Invoices", color: "#10B981" },
+  ];
+  document.getElementById("stat-grid").innerHTML = stats.map(s => `
+    <div class="stat-card" style="border-left:4px solid ${s.color}">
+      <div class="stat-icon">${s.icon}</div>
+      <div class="stat-val" style="color:${s.color}">${s.val}</div>
+      <div class="stat-lbl">${s.lbl}</div>
+    </div>`).join("");
+
+  // Pipeline
+  const shipped = orders.filter(o => ["Shipped","Invoiced","Paid"].includes(o.status)).length;
+  const pipeline = [
+    { stage: "Order Placed", count: orders.length,    color: "#6366F1" },
+    { stage: "Shipped",      count: shipped,           color: "#3B82F6" },
+    { stage: "Invoiced",     count: invoices.length,  color: "#F59E0B" },
+    { stage: "Paid",         count: payments.length,  color: "#10B981" },
+  ];
+  document.getElementById("pipeline").innerHTML = pipeline.map((p, i) => `
+    <div class="pipeline-step" style="background:${p.color}">
+      <div class="p-count">${p.count}</div>
+      <div class="p-lbl">${p.stage}</div>
+    </div>
+    ${i < pipeline.length - 1 ? '<div class="pipeline-arrow">→</div>' : ""}`).join("");
+
+  // Recent orders table
+  const recent = orders.slice(-5).reverse();
+  if (!recent.length) {
+    document.getElementById("dash-orders-table").innerHTML = emptyRow("No orders yet. Start by creating a customer and product.");
+    return;
+  }
+  document.getElementById("dash-orders-table").innerHTML = `
+    <table>
+      <thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Total</th><th>Status</th><th>Date</th></tr></thead>
+      <tbody>
+        ${recent.map(o => `
+          <tr>
+            <td><code style="font-size:11px;color:#818CF8">${o.id}</code></td>
+            <td>${o.customerName}</td>
+            <td>${o.productName}</td>
+            <td><strong>${fmt(o.total)}</strong></td>
+            <td>${badge(o.status)}</td>
+            <td>${o.createdAt}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+// Close modal on backdrop click
+document.getElementById("inv-modal").addEventListener("click", function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ── Boot ───────────────────────────────────────────────────
+loadDashboard();
+</script>
+
+</body>
+</html>
